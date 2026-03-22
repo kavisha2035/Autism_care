@@ -1,0 +1,133 @@
+# ============================================================
+# Autism Care Platform - Central Configuration
+# ============================================================
+
+project:
+  name: "autism_care_platform"
+  version: "1.0.0"
+  seed: 42
+
+paths:
+  data_raw: "data/raw"
+  data_processed: "data/processed"
+  data_synthetic: "data/synthetic"
+  data_features: "data/features"
+  models: "data/models"
+  logs: "data/logs"
+  outputs: "data/outputs"
+
+# ─────────────────────────────────────────
+# VIDEO / GAZE PIPELINE
+# ─────────────────────────────────────────
+video:
+  input_fps: 30
+  target_fps: 15
+  frame_size: [224, 224]       # resize all frames to this
+  max_frames: 300              # max frames per clip (~20s at 15fps)
+  gaze_features: 12            # number of gaze feature dims extracted
+  gesture_features: 10         # mediapipe hand landmark summary dims
+  pose_features: 8             # mediapipe pose summary dims
+  attention_window: 30         # frames for sliding attention window
+
+# ─────────────────────────────────────────
+# EEG PIPELINE
+# ─────────────────────────────────────────
+eeg:
+  sampling_rate: 256           # Hz
+  n_channels: 19               # standard 10-20 system
+  epoch_duration: 2.0          # seconds per epoch
+  overlap: 0.5                 # 50% overlap between epochs
+  freq_bands:
+    delta: [0.5, 4]
+    theta: [4, 8]
+    alpha: [8, 13]
+    beta: [13, 30]
+    gamma: [30, 45]
+  artifact_threshold: 100.0    # µV — epochs above this are dropped
+  feature_dims: 114            # total EEG feature vector size
+
+# ─────────────────────────────────────────
+# CAREGIVER / QUESTIONNAIRE
+# ─────────────────────────────────────────
+caregiver:
+  mchat_items: 20              # M-CHAT-R/F has 20 items
+  sensory_items: 14
+  behavior_items: 16
+  total_feature_dims: 50
+
+# ─────────────────────────────────────────
+# SYNTHETIC DATA GENERATION
+# ─────────────────────────────────────────
+synthetic:
+  n_samples_per_class: 500     # ASD vs non-ASD
+  noise_std: 0.05
+  class_labels: [0, 1]         # 0 = non-ASD, 1 = ASD
+
+# ─────────────────────────────────────────
+# GAZE MODEL (CNN + LSTM)
+# ─────────────────────────────────────────
+gaze_model:
+  input_dim: 30                # gaze + gesture + pose features combined
+  hidden_dim: 128
+  num_layers: 2
+  dropout: 0.3
+  num_classes: 2
+  sequence_len: 30
+
+# ─────────────────────────────────────────
+# EEG MODEL (1D CNN + Transformer)
+# ─────────────────────────────────────────
+eeg_model:
+  input_channels: 19
+  input_length: 512            # samples per epoch
+  cnn_filters: [32, 64, 128]
+  transformer_heads: 4
+  transformer_layers: 2
+  hidden_dim: 256
+  dropout: 0.3
+  num_classes: 2
+  feature_dim: 114             # flattened feature vector input mode
+
+# ─────────────────────────────────────────
+# FUSION MODEL
+# ─────────────────────────────────────────
+fusion_model:
+  gaze_embed_dim: 64
+  eeg_embed_dim: 64
+  caregiver_embed_dim: 32
+  fusion_hidden: 128
+  dropout: 0.3
+  num_classes: 2
+  # weights for interpretable output
+  modality_weights:
+    gaze: 0.4
+    eeg: 0.35
+    caregiver: 0.25
+
+# ─────────────────────────────────────────
+# TRAINING
+# ─────────────────────────────────────────
+training:
+  batch_size: 32
+  epochs: 50
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  patience: 10                 # early stopping patience
+  val_split: 0.2
+  test_split: 0.1
+  num_workers: 0               # set 0 on Windows to avoid multiprocessing issues
+  device: "auto"               # auto = cuda if available else cpu
+  save_best_only: true
+  log_interval: 5              # log every N epochs
+
+# ─────────────────────────────────────────
+# EVALUATION & EXPLAINABILITY
+# ─────────────────────────────────────────
+evaluation:
+  metrics: ["accuracy", "f1", "auc", "sensitivity", "specificity"]
+  shap_samples: 100
+  confidence_threshold: 0.7   # below this → refer for specialist review
+  risk_levels:
+    low: [0.0, 0.3]
+    medium: [0.3, 0.7]
+    high: [0.7, 1.0]
